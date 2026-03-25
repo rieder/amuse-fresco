@@ -128,8 +128,10 @@ def rgb_frame(
     # mapper.parameters.upvector = [0, -1, 0]
 
     raw_images = {}
-    for band in sourcebands:
-        raw_images[band] = []
+    convolved_images = {}
+    for color_band in sourcebands:
+        raw_images[color_band] = []
+        convolved_images[color_band] = []
 
     for i, viewpoint in enumerate(flightpath):
         image_target = mapper.parameters.image_target
@@ -143,9 +145,9 @@ def rgb_frame(
             f"projection direction {mapper.parameters.projection_direction}"
         )
 
-        for band in sourcebands:
+        for color_band in sourcebands:
             assign_weights_and_opacities(
-                band,
+                color_band,
                 stars_in_mapper,
                 gas_in_mapper,
                 stars,
@@ -169,28 +171,22 @@ def rgb_frame(
             #     "b": [b_raw1, b_raw2, b_raw3],
             #     ...etc
             # }
-            raw_images[band].append(np.fliplr(im))
-
-    if verbose:
-        print("..convolving..")
-
-    convolved_images = {}
-    for color_band in sourcebands:
-        convolved_images[color_band] = []
-        for raw_image in raw_images[color_band]:
-            convolved_images[color_band].append(
-                convolve_image_with_psf(
-                    raw_image,
-                    color_band,
-                    psf_type=psf_type,
-                    psf_file=psf_file,
-                    psf_sigma=psf_sigma,
-                    zoom_factor=zoom_factor,
-                    multi_psf=multi_psf,
-                    image_size=image_size,
-                    verbose=verbose,
-                )
+            raw_image = np.fliplr(im)
+            # Uncomment to save intermediate stage
+            # raw_images[color_band].append(raw_image)
+            convolved_image = convolve_image_with_psf(
+                raw_image,
+                color_band,
+                psf_type=psf_type,
+                psf_file=psf_file,
+                psf_sigma=psf_sigma,
+                zoom_factor=zoom_factor,
+                multi_psf=multi_psf,
+                image_size=image_size,
+                verbose=verbose,
             )
+            convolved_images[color_band].append(convolved_image)
+    mapper.stop()
 
     images = []
     for i in range(len(flightpath)):
@@ -212,5 +208,4 @@ def rgb_frame(
             )
         )
 
-    mapper.stop()
     return vmax, images

@@ -556,6 +556,8 @@ def run_fresco():
             number_of_images = 1
         else:
             number_of_images = len(flightpath)
+        print("Saving images")
+        im = None
         for imagenr in range(number_of_images):
             image = images[imagenr]
             if not stars.is_empty():
@@ -563,17 +565,20 @@ def run_fresco():
                     image_imshow = image / image.max()
                 except ValueError:
                     image_imshow = image
-                ax.imshow(
-                    image_imshow,
-                    origin="lower",
-                    # extent=[
-                    #     xmin,
-                    #     xmax,
-                    #     ymin,
-                    #     ymax,
-                    # ],
-                    # transform=ax.get_transform("fk5"),
-                )
+                if im is None:
+                    im = ax.imshow(
+                        image_imshow,
+                        origin="lower",
+                        # extent=[
+                        #     xmin,
+                        #     xmax,
+                        #     ymin,
+                        #     ymax,
+                        # ],
+                        # transform=ax.get_transform("fk5"),
+                    )
+                else:
+                    im.set_data(image_imshow)
                 if wcs is not None and plot_axes:
                     ax.coords.grid(True, color="white", ls="solid")
                 if contours and not gas.is_empty():
@@ -628,7 +633,7 @@ def run_fresco():
                     ],
                     cmap="gray",
                 )
-                
+
             if frames > 1:
                 savefilename = (
                     f"{imagefilename if imagefilename is not None else "test"}"
@@ -644,6 +649,7 @@ def run_fresco():
                     f"{imagefilename if imagefilename is not None else "test"}"
                     f".{imagetype}"
                 )
+            fig.canvas.draw_idle()
             plt.savefig(
                 savefilename,
                 dpi=dpi,
