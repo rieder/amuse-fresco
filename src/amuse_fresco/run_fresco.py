@@ -27,6 +27,12 @@ from amuse_fresco.fresco import (
     initialise_image,
 )
 
+try:
+    import imageio.v3 as iio
+    use_imageio = True
+except:
+    use_imageio = False
+
 
 def read_flightpath(filename):
     """
@@ -561,9 +567,25 @@ def run_fresco():
         for imagenr in range(number_of_images):
             image = images[imagenr]
             if not stars.is_empty():
+                # NOT WORKING
+                # print("saving with imageio")
+                # if use_imageio:
+                #     print(image.dtype, image.shape)
+                #     print(image.min(), image.max())
+                #     savefilename = (
+                #         f"{imagefilename if imagefilename is not None else "test"}"
+                #         f"-{imagenr:06d}.{imagetype}"
+                #     )
+                #     iio.imwrite(
+                #         savefilename,
+                #         image,
+                #         format="png",
+                #     )
+                #     continue
                 try:
                     image_imshow = image / image.max()
-                except ValueError:
+                except ValueError as e:
+                    print("ValueError", e)
                     image_imshow = image
                 if im is None:
                     im = ax.imshow(

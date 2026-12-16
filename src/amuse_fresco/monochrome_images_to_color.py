@@ -21,6 +21,7 @@ def monochrome_images_to_color(
     verbose=False,
 ):
     if visualisation_mode == "visual":
+        print("Using natural visual representation")
         # Convert color bands to a "natural" visual representation
         if verbose:
             print("..conversion to rgb")
@@ -41,6 +42,7 @@ def monochrome_images_to_color(
             axes=(1, 0),
         )
     elif visualisation_mode == "rgb":
+        print("Using false color representation")
         # Convert color bands to a false color representation
         if len(sourcebands) != 3:
             print("Error: rgb visualisation requires exactly 3 bands")

@@ -124,11 +124,12 @@ def make_image(
             "No gas or stars specified, or stars/gas out of bounds"
         )
 
+    # perspective = False
     perspective = True
 
     def mapper():
         print("Setting up FiMap")
-        mapper = FiMap(converter, mode="openmp", )
+        mapper = FiMap(converter, mode="openmp", redirection="file")
 
         # mapper.parameters.minimum_distance = 1. | units.au
         mapper.parameters.image_size = image_size
@@ -153,9 +154,10 @@ def make_image(
         with open(f"mapper_width_{image_width}a.txt", "w") as f:
             f.write(str(mapper.parameters))
         print(mapper.parameters)
-        print(f"viewpoint: {viewpoint}")
         print(f"image_target: {image_target}")
-        print(f"length: {(image_target-viewpoint).length()}")
+        if perspective:
+            print(f"viewpoint: {viewpoint}")
+            print(f"length: {(image_target-viewpoint).length()}")
         return mapper
 
     if "stars" not in mode:

@@ -5,6 +5,7 @@ luminosities.
 
 import os
 import gzip
+import tempfile
 
 import numpy as np
 from numpy import pi
@@ -119,33 +120,24 @@ def rgb_frame(
     if verbose:
         print("..raw images..")
 
-    # Use mapper to make raw (pre-convolved) images
-    mapper = mapper_factory()
-    print(f"Adding {len(stars)} stars and {len(gas)} gas particles")
-    stars_in_mapper = mapper.particles.add_particles(stars)
-    gas_in_mapper = mapper.particles.add_particles(gas)
-    # mapper.parameters.projection_direction = [0, 0, 1]
-    # mapper.parameters.upvector = [0, -1, 0]
+    # Note:
+    # set_weight, set_opacity_area, set_state, new_particle and delete_particle change the state of FiMap
+    # and require re-calculating the image
+    # changing the viewpoint does not - so do that last!
 
-    raw_images = {}
-    convolved_images = {}
-    for color_band in sourcebands:
-        raw_images[color_band] = []
-        convolved_images[color_band] = []
+    with tempfile.TemporaryDirectory() as tempdir:
+        print(f"Working in {tempdir}")
 
-    for i, viewpoint in enumerate(flightpath):
-        image_target = mapper.parameters.image_target
-        mapper.parameters.viewpoint = viewpoint
-        mapper.parameters.projection_direction = (
-            (image_target-viewpoint)
-            / (image_target-viewpoint).length()
-        )
-        print(
-            f"Angle {i}: rel.viewpoint {viewpoint - image_target} and "
-            f"projection direction {mapper.parameters.projection_direction}"
-        )
-
+        # These could be done in parallel
         for color_band in sourcebands:
+            # Use mapper to make raw (pre-convolved) images
+            mapper = mapper_factory()
+            print(f"Adding {len(stars)} stars and {len(gas)} gas particles")
+            stars_in_mapper = mapper.particles.add_particles(stars)
+            gas_in_mapper = mapper.particles.add_particles(gas)
+            # mapper.parameters.projection_direction = [0, 0, 1]
+            # mapper.parameters.upvector = [0, -1, 0]
+        
             assign_weights_and_opacities(
                 color_band,
                 stars_in_mapper,
@@ -154,49 +146,68 @@ def rgb_frame(
                 gas,
                 Nstar=1000,
             )
-            # mapper.particles.weight = getattr(
-            #         stars,
-            #         band+"_band"
-            #         ).value_in(units.LSun)
+            for i, viewpoint in enumerate(flightpath):
+                image_target = mapper.parameters.image_target
+                mapper.parameters.viewpoint = viewpoint
+                mapper.parameters.projection_direction = (
+                    (image_target-viewpoint)
+                    / (image_target-viewpoint).length()
+                )
+                # print(
+                #     f"Angle {i}: rel.viewpoint {viewpoint - image_target} and "
+                #     f"Viewpoint {viewpoint} and "
+                #     f"Image target {image_target} and "
+                #     f"Projection direction {mapper.parameters.projection_direction}"
+                # )
 
-            print(f"Image target: {image_target}")
+                # mapper.particles.weight = getattr(
+                #         stars,
+                #         band+"_band"
+                #         ).value_in(units.LSun)
 
-            im = mapper.image.pixel_value
-            # with gzip.GzipFile(f"flight5_raw_{band}_{i+100:03}.npy.gz", "wb") as f:
-            #     np.save(file=f, arr=im)
+                print(f"Image target: {image_target}")
 
-            # raw_images is a dictionary of lists, and looks similar to this:
-            # raw_images = {
-            #     "u": [u_raw1, u_raw2, u_raw3],
-            #     "b": [b_raw1, b_raw2, b_raw3],
-            #     ...etc
-            # }
-            raw_image = np.fliplr(im)
-            # Uncomment to save intermediate stage
-            # raw_images[color_band].append(raw_image)
-            convolved_image = convolve_image_with_psf(
-                raw_image,
-                color_band,
-                psf_type=psf_type,
-                psf_file=psf_file,
-                psf_sigma=psf_sigma,
-                zoom_factor=zoom_factor,
-                multi_psf=multi_psf,
-                image_size=image_size,
-                verbose=verbose,
-            )
-            convolved_images[color_band].append(convolved_image)
-    mapper.stop()
+                im = mapper.image.pixel_value
+                # with gzip.GzipFile(f"flight5_raw_{band}_{i+100:03}.npy.gz", "wb") as f:
+                #     np.save(file=f, arr=im)
 
-    images = []
-    for i in range(len(flightpath)):
-        convolved_images_i = {}
-        for color_band in sourcebands:
-            convolved_images_i[color_band] = convolved_images[color_band][i]
+                # raw_images is a dictionary of lists, and looks similar to this:
+                # raw_images = {
+                #     "u": [u_raw1, u_raw2, u_raw3],
+                #     "b": [b_raw1, b_raw2, b_raw3],
+                #     ...etc
+                # }
+                raw_image = np.fliplr(im)
+                # Uncomment to save intermediate stage
+                # raw_images[color_band].append(raw_image)
+                convolved_image = convolve_image_with_psf(
+                    raw_image,
+                    color_band,
+                    psf_type=psf_type,
+                    psf_file=psf_file,
+                    psf_sigma=psf_sigma,
+                    zoom_factor=zoom_factor,
+                    multi_psf=multi_psf,
+                    image_size=image_size,
+                    verbose=verbose,
+                )
+                # convolved_images[color_band] = convolved_image
+                
+                # write image to tempdir
+                filename = f"{tempdir}/{color_band}_{i:03}.npy"
+                with open(filename, "wb") as f:
+                    np.save(file=f, arr=convolved_image)
 
-        images.append(
-            monochrome_images_to_color(
-                convolved_images_i,
+        images = []
+        for i in range(len(flightpath)):
+            convolved_images = {}
+            for color_band in sourcebands:
+                filename = f"{tempdir}/{color_band}_{i:03}.npy"
+                with open(filename, "rb") as f:
+                    convolved_images[color_band] = np.load(f)
+
+            image = monochrome_images_to_color(
+                convolved_images,
                 sourcebands=sourcebands,
                 xyz_data=xyz_data,
                 image_size=image_size,
@@ -206,6 +217,27 @@ def rgb_frame(
                 dryrun=dryrun,
                 verbose=verbose,
             )
-        )
+            images.append(image)
+
+        mapper.stop()
+
+    # for i in range(len(flightpath)):
+    #     convolved_images_i = {}
+    #     for color_band in sourcebands:
+    #         convolved_images_i[color_band] = convolved_images[color_band][i]
+
+    #     images.append(
+    #         monochrome_images_to_color(
+    #             convolved_images_i,
+    #             sourcebands=sourcebands,
+    #             xyz_data=xyz_data,
+    #             image_size=image_size,
+    #             visualisation_mode=visualisation_mode,
+    #             percentile=percentile,
+    #             vmax=vmax,
+    #             dryrun=dryrun,
+    #             verbose=verbose,
+    #         )
+    #     )
 
     return vmax, images
