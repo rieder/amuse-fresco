@@ -10,14 +10,31 @@ from astropy.convolution import (
     # convolve,
     convolve_fft,
 )
+import scipy.fft as sfft
 
 
-def convolve(
+def _convolve(
     image,
     kernel,
 ):
     result = convolve_fft(image, kernel, boundary="fill")
     return result
+
+
+def convolve(image, kernel):
+    kernel = np.asarray(kernel, dtype=float)
+    kernel = kernel / kernel.sum()
+    shape = [
+        sfft.next_fast_len(image.shape[i] + kernel.shape[i] - 1, real=True)
+        for i in (0, 1)
+    ]
+    full = sfft.irfft2(
+        sfft.rfft2(image, shape, workers=-1) * sfft.rfft2(kernel, shape, workers=-1),
+        shape,
+        workers=-1,
+    )
+    r0, r1 = kernel.shape[0] // 2, kernel.shape[1] //2
+    return full[r0 : r0 + image.shape[0], r1 : r1 + image.shape[1]]
 
 
 def get_psf(
@@ -58,11 +75,6 @@ def convolve_image_with_psf(
     verbose=False,
 ):
     if psf_type == "file":
-        print(f"PSF: {psf_file}")
-        with fits.open(psf_file) as psf:
-            im1 = convolve(raw_image, psf[0].data)
-            convolved_image = im1
-    elif psf_type == "file":
         print(f"PSF: {psf_file}")
         with fits.open(psf_file) as psf:
             im1 = convolve(raw_image, psf[0].data)

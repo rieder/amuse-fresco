@@ -91,7 +91,7 @@ def make_image(
     """
     if origin is None:
         origin = [0, 0, 0] | units.pc
-    image_target = origin
+    image_target = origin.copy()
     image_target[0] += image_width / 2
     image_target[1] += image_width / 2
     if flightpath is None:
@@ -117,6 +117,7 @@ def make_image(
             & (gas_all.y >= y_lower)
             & (gas_all.y <= y_upper)
         )
+        gas = gas[gas_relevant_indices]
     if stars is not None:
         mode.append("stars")
     if not mode:
@@ -129,7 +130,8 @@ def make_image(
 
     def mapper():
         print("Setting up FiMap")
-        mapper = FiMap(converter, mode="openmp", redirection="file")
+        # mapper = FiMap(converter, mode="openmp", redirection="file")
+        mapper = FiMap(converter, mode="openmp")
 
         # mapper.parameters.minimum_distance = 1. | units.au
         mapper.parameters.image_size = image_size

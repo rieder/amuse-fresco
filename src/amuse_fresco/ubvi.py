@@ -56,20 +56,20 @@ def assign_weights_and_opacities(
     )
     dust_albedo = dust_albedo_v_band * (lambda_eff / lambda_v) ** 0.0
 
-    mapper_gas.opacity_area = f_H * gas.mass.value_in(units.amu) * dust_cross_section
+    opacity = f_H * gas.mass.value_in(units.amu) * dust_cross_section
+    mapper_gas.opacity_area = opacity
+    x = gas.x
+    y = gas.y
+    z = gas.z
+    r2 = 0.25 * gas.radius**2
 
-    weight = np.zeros(len(mapper_gas))
+    weight = np.zeros(len(gas))
     stars_ordered_by_lum = stars.sorted_by_attribute(band + "_band")
     Nstar = min(Nstar, len(stars))
     for star in stars_ordered_by_lum[-Nstar:]:
-        d2 = (
-            (gas.x - star.x) ** 2
-            + (gas.y - star.y) ** 2
-            + (gas.z - star.z) ** 2
-            + 0.25 * gas.radius**2
-        )
+        d2 = (x - star.x)**2 + (y - star.y)**2 + (z - star.z)**2 + r2
         flux = getattr(star, band + "_band") / (4 * pi * d2)
-        weight += (flux * mapper_gas.opacity_area * dust_albedo).value_in(units.LSun)
+        weight += (flux * opacity * dust_albedo).value_in(units.LSun)
     mapper_gas.weight = weight
     return
 
@@ -198,6 +198,8 @@ def rgb_frame(
                 with open(filename, "wb") as f:
                     np.save(file=f, arr=convolved_image)
 
+            mapper.stop()
+
         images = []
         for i in range(len(flightpath)):
             convolved_images = {}
@@ -218,8 +220,6 @@ def rgb_frame(
                 verbose=verbose,
             )
             images.append(image)
-
-        mapper.stop()
 
     # for i in range(len(flightpath)):
     #     convolved_images_i = {}
